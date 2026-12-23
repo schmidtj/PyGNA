@@ -367,12 +367,11 @@ class MotifExtraction(object):
                      inputEdgeData[NetworkFrames.compressState.added]/inputTotal,
                      inputEdgeData[NetworkFrames.compressState.deleted]/inputTotal,
                      inputEdgeData[NetworkFrames.compressState.stateChange]/inputTotal]
+        nodeLabels = ['Noop','Node Added', 'Node Deleted', 'Node Statechange']
         inputNodeData = [(inputNodeData[NetworkFrames.compressState.none] )/inputNodeTotal,
                      inputNodeData[NetworkFrames.compressState.added]/inputNodeTotal,
                      inputNodeData[NetworkFrames.compressState.deleted]/inputNodeTotal,
-                     0.,
-                     0.,
-                     0.]
+                     inputNodeData[NetworkFrames.compressState.stateChange]/inputNodeTotal]
         samData = [(samNodeData[NetworkFrames.compressState.none]+samEdgeData[NetworkFrames.compressState.none])/samTotal,
                    samNodeData[NetworkFrames.compressState.added]/samTotal,
                    samNodeData[NetworkFrames.compressState.deleted]/samTotal,
@@ -380,7 +379,7 @@ class MotifExtraction(object):
                    samEdgeData[NetworkFrames.compressState.deleted]/samTotal,
                    samEdgeData[NetworkFrames.compressState.stateChange]/samTotal]
         self.display.pieChart("Input Network Changes", inputData, labels)
-        self.display.pieChart("Input Network Node Changes", inputNodeData, labels)
+        self.display.pieChart("Input Network Node Changes", inputNodeData, nodeLabels)
         self.display.pieChart("Sampled Network Changes", samData, labels)
 
     def generateInputComparisonDataAt(self, index):
