@@ -320,6 +320,7 @@ class MotifExtraction(object):
 
     def generateInputComparisonData(self):
         inputTotal = 0.
+        inputNodeTotal = 0.
         inputNodeData = {tag:0 for tag in NetworkFrames.compressState.allStates}
         inputEdgeData = {tag:0 for tag in NetworkFrames.compressState.allStates}
         for index in range(1, len(self.network.compressedFrames)):
@@ -328,6 +329,7 @@ class MotifExtraction(object):
                 nodeTag = frame.nodes[node][NetworkFrames.compressState.tag]
                 inputNodeData[nodeTag] += 1
                 inputTotal += 1
+                inputNodeTotal += 1
 
             for edge in frame.edges():
                 start = edge[0]
@@ -365,6 +367,11 @@ class MotifExtraction(object):
                      inputEdgeData[NetworkFrames.compressState.added]/inputTotal,
                      inputEdgeData[NetworkFrames.compressState.deleted]/inputTotal,
                      inputEdgeData[NetworkFrames.compressState.stateChange]/inputTotal]
+        nodeLabels = ['Noop','Node Added', 'Node Deleted', 'Node Statechange']
+        inputNodeData = [(inputNodeData[NetworkFrames.compressState.none] )/inputNodeTotal,
+                     inputNodeData[NetworkFrames.compressState.added]/inputNodeTotal,
+                     inputNodeData[NetworkFrames.compressState.deleted]/inputNodeTotal,
+                     inputNodeData[NetworkFrames.compressState.stateChange]/inputNodeTotal]
         samData = [(samNodeData[NetworkFrames.compressState.none]+samEdgeData[NetworkFrames.compressState.none])/samTotal,
                    samNodeData[NetworkFrames.compressState.added]/samTotal,
                    samNodeData[NetworkFrames.compressState.deleted]/samTotal,
@@ -372,7 +379,7 @@ class MotifExtraction(object):
                    samEdgeData[NetworkFrames.compressState.deleted]/samTotal,
                    samEdgeData[NetworkFrames.compressState.stateChange]/samTotal]
         self.display.pieChart("Input Network Changes", inputData, labels)
-        self.display.pieChart("Input Network Node Changes", list(inputNodeData.values()), list(inputNodeData))
+        self.display.pieChart("Input Network Node Changes", inputNodeData, nodeLabels)
         self.display.pieChart("Sampled Network Changes", samData, labels)
 
     def generateInputComparisonDataAt(self, index):
