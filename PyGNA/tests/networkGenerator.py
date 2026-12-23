@@ -20,6 +20,7 @@ def generateSimpleGNA(timesteps, startingNodes, startingEdges):
     graph.add_edges_from(
         nx.gnm_random_graph(startingNodes, startingEdges, seed=random).edges
     )
+    myNetworkFrames.addGraph(graph)
 
     for timestep in range(timesteps):
         if not graph:

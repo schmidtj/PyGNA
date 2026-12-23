@@ -13,7 +13,7 @@ from PyGNA.tests.networkFrames_test import round_trip
 class GeneratorTests(TestCase):
     def test_generators(self):
         cases = [
-            ("networkGenerator", "simple 5 6 4", "simpleNetwork", 5),
+            ("networkGenerator", "simple 5 6 4", "simpleNetwork", 6),
             ("networkGenerator", "binary 4 --rule 6789", "BinaryState", 5),
             ("BarabasiAlbertGenerator", "4 2 4", "BarabasiAlbert", 5),
             (
