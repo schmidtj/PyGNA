@@ -1,3 +1,4 @@
+from operator import eq
 import math
 import networkx as nx
 import copy
@@ -6,6 +7,8 @@ import itertools
 import random
 import sys
 from operator import itemgetter
+from functools import cmp_to_key
+from functools import reduce
 
 __author__ = """\n""".join(['Jeffrey Schmidt (jschmid1@binghamton.edu',
                             'Hiroki Sayama (sayama@binghamton.edu)'])
@@ -20,141 +23,116 @@ class utility(object):
 
     def getSubgraphFrequency(self, Graph, subgraph, symbreak=True):
         return len(self.findSubgraphInstances(Graph, subgraph))
-    
-    def findSubgraphInstances(self, Graph, subgraph,symbreak=True):
-        ''' Grochow-Kellis Algorithm defined in
-        Grochow, J., Kellis, M. "Network motif discovery using subgraph enumeration and symmetry-breaking."
-        ''' 
-        instances = []
-        baseGraph = copy.deepcopy(Graph)
-        
-        # Set state name if it exists
-        if len(Graph.nodes()) > 0 and len(subgraph.nodes()) > 0:
-            graphNode = Graph.nodes()[0]
-            subgraphNode = subgraph.nodes()[0]
-            if len(Graph.node[graphNode]) > 0:
-                if ((len(Graph.node[graphNode]) == len(subgraph.node[subgraphNode])) and
-                    (Graph.node[graphNode].keys()[0] == subgraph.node[subgraphNode].keys()[0])):
-                    # We do not support multiple states at the current time, so we will use the first state that we find.
-                    self.state = Graph.node[graphNode].keys()[0]
-                else:
-                    raise AttributeError, "Incompatible state information between the two graphs"
-            
-        # Find the symmetry conditions if the flag has been set
-        conditions = self.symmetryConditions(subgraph) if symbreak else []
-        
-        # Sort nodes by degree then by neighbor degree sequence
-        graphNodesSorted = sorted(Graph.nodes(),
-                                  cmp=lambda x,y: baseGraph.degree(x) - baseGraph.degree(y))
-        '''graphNodesSorted = sorted(graphNodesSorted,
-                                  cmp=lambda x,y:sum([baseGraph.degree(i)for i in baseGraph.neighbors(x)]) - 
-                                  sum([baseGraph.degree(j) for j in baseGraph.neighbors(y)]))'''
-        
-        # Iterate over all graph nodes
-        while len(graphNodesSorted)>0 and len(baseGraph.nodes()) >= len(subgraph.nodes()):
-            baseNode = graphNodesSorted[0]
-            for queryNode in subgraph.nodes_iter():
-                stateTest = True if not self.state else baseGraph.node[baseNode][self.state] == subgraph.node[queryNode][self.state]
-                degreeTest = (baseGraph.in_degree(baseNode) >= subgraph.in_degree(queryNode) and 
-                              baseGraph.out_degree(baseNode) >= subgraph.out_degree(queryNode)) if baseGraph.is_directed() else (baseGraph.degree(baseNode) >= subgraph.degree(queryNode))
-                if degreeTest and stateTest:
-                    f = {}
-                    f[queryNode] = baseNode
-                    isomorphs = self.isomorphicExtensions(f, baseGraph, subgraph,conditions, symbreak)
-                    instances.extend(isomorphs)
-            # Remove the node from the sorted list and from the graph
-            graphNodesSorted.remove(baseNode)
-            baseGraph.remove_node(baseNode)
-        # Return list of isomorphs
-        return instances
+
+    @staticmethod
+    def _matcher(host, pattern):
+        iso = nx.algorithms.isomorphism
+        cls = iso.DiGraphMatcher if host.is_directed() else iso.GraphMatcher
+        return cls(host, pattern, node_match=eq, edge_match=eq)
+
+    def findSubgraphInstances(self, Graph, subgraph, symbreak=True):
+        """Return pattern-to-host mappings, optionally once per vertex set."""
+        if Graph.is_directed() != subgraph.is_directed():
+            return []
+        matcher = self._matcher(Graph, subgraph)
+        seen = set()
+        result = []
+        for mapping in matcher.subgraph_isomorphisms_iter():
+            if symbreak:
+                vertices = frozenset(mapping)
+                if vertices in seen:
+                    continue
+                seen.add(vertices)
+            result.append({v: u for u, v in mapping.items()})
+        return result
 
     def symmetryConditions(self, subgraph):
         ''' Symmetry breaking condition function defined in:
-        Ribeiro, P., Silva, F. "G-Tries: an efficient data structure for discovering network motifs." 
+        Ribeiro, P., Silva, F. "G-Tries: an efficient data structure for discovering network motifs."
         '''
         conditions = []
         # Find all the automorphisms of the subgraph
         aut = self.findSubgraphInstances(subgraph, subgraph, False)
         # Generate symmetry breaking conditions
         while len(aut) > 1:
-            m = min([x for y in aut for x in y.keys() if y[x] != x])
+            m = min([x for y in aut for x in list(y.keys()) if y[x] != x])
             for v in set([x[m] for x in aut if x[m] != m]):
                 conditions.append((m,v))
             aut = [x for x in aut if x[m] == m]
         return conditions
-    
+
     def isomorphicExtensions(self, mapDict, Graph, subgraph, conditions, symbreak=True):
         ''' Grochow-Kellis Algorithm defined in
         Grochow, J., Kellis, M. "Network motif discovery using subgraph enumeration and symmetry-breaking."
-        '''         
+        '''
         isomorphs = []
         # If all the nodes of the query subgraph "subgraph" exist in the dictionary
         # append this isomorphic dictionary mapping to the list and return
-        if reduce(lambda x, y: x and y, [x in mapDict.keys() for x in subgraph.nodes()]):       
+        if reduce(lambda x, y: x and y, [x in list(mapDict.keys()) for x in subgraph.nodes()]):
             isomorphs.append(mapDict)
             return isomorphs
-        
+
         # Look for candidates that have neighbors in the domain
         constrainedNeighbor = 0
         candidates = []
-        candList = [x for x in subgraph.nodes() if x not in mapDict.keys()]
+        candList = [x for x in subgraph.nodes() if x not in list(mapDict.keys())]
         for candidate in candList:
             for neighbor in subgraph.neighbors(candidate):
-                if neighbor in mapDict.keys():
+                if neighbor in list(mapDict.keys()):
                     candidates.append(candidate)
                     break
         if len(candidates) > 1:
             #Sort by degree then largest neighborhood degree sequence
             candidates = sorted(candidates,
-                                cmp=lambda x,y: subgraph.degree(x) - subgraph.degree(y),
+                                key=cmp_to_key(lambda x,y: subgraph.degree(x) - subgraph.degree(y)),
                                 reverse=True)
             '''candidates = sorted(candidates,
-                                cmp=lambda x,y:sum([subgraph.degree(i) for i in subgraph.neighbors(x)]) - 
+                                cmp=lambda x,y:sum([subgraph.degree(i) for i in subgraph.neighbors(x)]) -
                                 sum([subgraph.degree(j) for j in subgraph.neighbors(y)]),
                                 reverse=True)'''
         if candidates == []:
             neighbors = []
-            [neighbors.extend(x) for x in [subgraph.neighbors(y) for y in mapDict.keys()]]
+            [neighbors.extend(x) for x in [subgraph.neighbors(y) for y in list(mapDict.keys())]]
             neighbors = set(neighbors) - set(mapDict.keys())
             constrainedNeighbor = list(neighbors)[0] if len(neighbors) > 0 else random.choice(candList)
-        else:       
+        else:
             constrainedNeighbor = candidates[0]
-        
+
         # Identify all neighbors in the range
         neighbors = []
         # Find all the Graph neighbors of the current range of mapDict
-        [neighbors.extend(x) for x in [Graph.neighbors(y) for y in mapDict.values()]]
+        [neighbors.extend(x) for x in [Graph.neighbors(y) for y in list(mapDict.values())]]
         if Graph.is_directed():
-            [neighbors.append(x) for x in Graph.nodes() for y in mapDict.values() if y in Graph.edge[x]]
+            [neighbors.append(x) for x in Graph.nodes() for y in list(mapDict.values()) if y in Graph.adj[x]]
         # Don't consider the neighbors that already exist in the range
         neighbors = set(neighbors) - set(mapDict.values())
-        if ( (len(neighbors) < 1 and len(Graph.nodes()) > len(mapDict.values())) or
-             0 in subgraph.degree().values()):
+        if ( (len(neighbors) < 1 and len(Graph.nodes()) > len(list(mapDict.values()))) or
+             0 in list(dict(subgraph.degree).values())):
             neighbors = set(Graph.nodes()) - set(mapDict.values())
             #print "Fixed!"
-        
+
         issue = False
         for rangeneighbors in neighbors:
             # Skip candidate if the degree of the node in the graph is less than the degree of the node in the subgraph or
             # if the states are incompatable
-            stateTest = False if not self.state else Graph.node[rangeneighbors][self.state] != subgraph.node[constrainedNeighbor][self.state]
-            degreeTest = (Graph.in_degree(rangeneighbors) < subgraph.in_degree(constrainedNeighbor) and 
-                                          Graph.out_degree(rangeneighbors) < subgraph.out_degree(constrainedNeighbor)) if Graph.is_directed() else (Graph.degree(rangeneighbors) < subgraph.degree(constrainedNeighbor))            
+            stateTest = False if not self.state else Graph.nodes[rangeneighbors][self.state] != subgraph.nodes[constrainedNeighbor][self.state]
+            degreeTest = (Graph.in_degree(rangeneighbors) < subgraph.in_degree(constrainedNeighbor) and
+                                          Graph.out_degree(rangeneighbors) < subgraph.out_degree(constrainedNeighbor)) if Graph.is_directed() else (Graph.degree(rangeneighbors) < subgraph.degree(constrainedNeighbor))
             if degreeTest or stateTest:
                 continue
-            
-            for key in mapDict.keys():
-                if not (subgraph.has_edge(constrainedNeighbor, key) == Graph.has_edge(rangeneighbors, mapDict[key]) and 
+
+            for key in list(mapDict.keys()):
+                if not (subgraph.has_edge(constrainedNeighbor, key) == Graph.has_edge(rangeneighbors, mapDict[key]) and
                     subgraph.has_edge(key, constrainedNeighbor) == Graph.has_edge(mapDict[key], rangeneighbors)):
                     issue = True
-            
-            for key in mapDict.keys():
+
+            for key in list(mapDict.keys()):
                 if (subgraph.has_edge(constrainedNeighbor, key) and Graph.has_edge(rangeneighbors, mapDict[key]) and
-                    subgraph.edge[constrainedNeighbor][key] != Graph.edge[rangeneighbors][mapDict[key]]) or \
+                    subgraph.adj[constrainedNeighbor][key] != Graph.adj[rangeneighbors][mapDict[key]]) or \
                    (subgraph.has_edge(key, constrainedNeighbor) and Graph.has_edge(mapDict[key], rangeneighbors) and
-                    subgraph.edge[key][constrainedNeighbor] != Graph.edge[mapDict[key]][rangeneighbors]):
+                    subgraph.adj[key][constrainedNeighbor] != Graph.adj[mapDict[key]][rangeneighbors]):
                     issue = True
-                    
+
             if symbreak:
                 # Apply symmetry breaking conditions
                 breaking = [x for x in conditions if constrainedNeighbor in x]
@@ -163,98 +141,98 @@ class utility(object):
                         issue = True if rangeneighbors > mapDict[condition[1]] else issue
                     elif constrainedNeighbor == condition[1] and condition[0] in mapDict:
                         issue = True if mapDict[condition[0]] > rangeneighbors else issue
-                        
-            # Skip candidate if any issues were found          
+
+            # Skip candidate if any issues were found
             if issue:
                 issue = False
                 continue
-            
+
             # Create a new map, add the new candidate, recursively call IsomorphicExtensions
             newMap = copy.deepcopy(mapDict)
             newMap[constrainedNeighbor] = rangeneighbors
             isomorphs.extend(self.isomorphicExtensions(newMap, Graph, subgraph,conditions, symbreak))
-        
+
         # return a list of the isomorphs (also remove empty lists)
-        return [x for x in isomorphs if x]    
-    
+        return [x for x in isomorphs if x]
+
     def lexicographicallySmallestLabeling(self, graph):
         automorphs = self.findSubgraphInstances(graph, graph, False)
-        
+
         #Remove trivial automorph, i.e., graph = graph
         if len(automorphs) > 1:
             for aut in automorphs:
                 trivial = True
-                for key in aut.iterkeys():
+                for key in aut.keys():
                     if key != aut[key]:
                         trivial = False
                         break
                 if trivial:
                     automorphs.remove(aut)
                     break
-            
-        adjacency_strings = [(aut, nx.adjacency_matrix(nx.relabel_nodes(graph, aut, copy=True)).tostring()) for aut in automorphs]
+
+        adjacency_strings = [(aut, nx.to_numpy_array(nx.relabel_nodes(graph, aut, copy=True)).tobytes()) for aut in automorphs]
         adjacency_strings = sorted(adjacency_strings, key=itemgetter(1))
-        
+
         return adjacency_strings[0][0]
-    
+
     def lexicographicallyLargestLabeling(self, graph):
         automorphs = self.findSubgraphInstances(graph, graph, False)
-                
+
         #Remove trivial automorph, i.e., graph = graph
         if len(automorphs) > 1:
             for aut in automorphs:
                 trivial = True
-                for key in aut.iterkeys():
+                for key in aut.keys():
                     if key != aut[key]:
                         trivial = False
                         break
                 if trivial:
                     automorphs.remove(aut)
                     break
-            
-        adjacency_strings = [(aut, nx.adjacency_matrix(nx.relabel_nodes(graph, aut, copy=True)).tostring()) for aut in automorphs]
+
+        adjacency_strings = [(aut, nx.to_numpy_array(nx.relabel_nodes(graph, aut, copy=True)).tobytes()) for aut in automorphs]
         adjacency_strings = sorted(adjacency_strings, key=itemgetter(1),reverse=True)
-        
-        return adjacency_strings[0][0]        
-    
+
+        return adjacency_strings[0][0]
+
     def BhattacharyyaDistance(self, pList, qList):
         returnVal = 0.
         try:
             returnVal = math.log(self.BhattacharyyaCoefficient(pList, qList)) * -1
         except ValueError:
             pass
-        
+
         return  returnVal
-    
+
     def BhattacharyyaCoefficient(self, pList, qList):
         assert(len(pList) == len(qList))
-        
+
         returnValue = 0.
         index = 0
         while index < len(qList):
             returnValue += math.sqrt(pList[index]*qList[index])
             index += 1
         return returnValue
-    
+
     def generateCumulativeDegDist(self, network):
         cumulative_deg = []
-        deg_seq = sorted(nx.degree(network).values())
+        deg_seq = sorted(dict(network.degree).values())
         freq_seq = dict((key, float(len(list(group)))) for key, group in groupby(deg_seq))
         sumVal = sum(freq_seq.values())
-        
+
         cum_sum = 0
-        for key in freq_seq.iterkeys():
-            cumulative_deg.append(sum([freq_seq[x] for x in freq_seq.iterkeys() if x >= key])/sumVal)
-            
-        return [freq_seq.keys(), cumulative_deg]
-    
+        for key in freq_seq.keys():
+            cumulative_deg.append(sum([freq_seq[x] for x in freq_seq.keys() if x >= key])/sumVal)
+
+        return [list(freq_seq.keys()), cumulative_deg]
+
     def processCumDegreeForBD(self, firstCumDegreeDist, secondCumDegreeDist):
         firstSumVal = sum(firstCumDegreeDist[1])
         secondSumVal = sum(secondCumDegreeDist[1])
         setOne = set(firstCumDegreeDist[0])
         setTwo = set(secondCumDegreeDist[0])
         diff = setOne.symmetric_difference(setTwo)
-        
+
         for x in list(diff):
             if x not in firstCumDegreeDist[0]:
                 firstCumDegreeDist[0].append(x)
@@ -266,179 +244,27 @@ class utility(object):
                 secondCumDegreeDist[0] = sorted(secondCumDegreeDist[0])
                 index = secondCumDegreeDist[0].index(x)
                 secondCumDegreeDist[1].insert(index, 0.)
-                        
+
         firstConvert = [float(x/firstSumVal) for x in firstCumDegreeDist[1]]
         secondConvert = [float(x/secondSumVal) for x in secondCumDegreeDist[1]]
-        
+
         return [firstConvert,secondConvert]
 
 
-    def isIsomorphic(self, G1, G2,returnList=False):
-            """Fuction that determines if the two graphs passed in are isomorphic
-    
-            Parameters
-            ----------
-            G1 : networkx Graph()
-             - First graph
-             
-            G2 : networkx Graph()
-             - Second graph
-    
-            Returns
-            -------
-            Boolean : True if graphs are isomorphic, False otherwise
-            """
-            mappingList = []
-            # Check local properties
-            d1=list(G1.degree().values())
-            d1.sort()
-            d2=list(G2.degree().values())
-            d2.sort()
-            if not returnList:
-                if d1 != d2: return False
-            else:
-                if d1 != d2: return mappingList
-            
-            isomorphic = True
-            permutations = list(itertools.permutations(G1.nodes()))
-            while len(permutations) > 0:
-                permute = random.choice(permutations)
-                isomorphic = True
-                # Check nodes
-                for index in range(0,len(permute)):
-                    if G1.node[permute[index]] != G2.node[G2.nodes()[index]]:
-                        isomorphic = False
-                    if not isomorphic: break
-                    
-                if isomorphic:
-                    # Check edges
-                    for index in range(0,len(permute)):
-                        
-                        # If no edge exists for this index in both graphs skip this index
-                        if permute[index] not in G1.edge and G2.nodes()[index] not in G2.edge:
-                            continue
-                        
-                        # Check for the failure case
-                        if (permute[index] in G1.edge and G2.nodes()[index] not in G2.edge) or \
-                           (permute[index] not in G1.edge and G2.nodes()[index] in G2.edge):
-                            isomorphic = False
-                            break
-                        # The edge key exists in both dictionaries, now search all edges for this key
-                        else: 
-                            # Check one direction
-                            for node in G1.edge[permute[index]]:
-                                edgeIndex = permute.index(node)
-                                if G2.nodes()[edgeIndex] not in G2.edge[G2.nodes()[index]]:
-                                    isomorphic = False
-                                    break
-                                
-                            # Check other direction
-                            for node in G2.edge[G2.nodes()[index]]:
-                                edgeIndex = G2.nodes().index(node)
-                                if permute[edgeIndex] not in G1.edge[permute[index]]:
-                                    isomorphic = False
-                                    break
-                            # Break out of the index for loop 
-                            if not isomorphic: break
-                                                  
-                if isomorphic:
-                    mappingList = permute
-                    break
-                
-                permutations.remove(permute)
-            
-            if not returnList:
-                if not isomorphic: return False
-                else: return True
-            else:
-                return mappingList    
-            
-    def isIsomorphicFast(self, G1, G2,returnList=False):
-            """Fuction that determines if the two graphs passed in are isomorphic
-    
-            Parameters
-            ----------
-            G1 : networkx Graph()
-             - First graph
-             
-            G2 : networkx Graph()
-             - Second graph
-    
-            Returns
-            -------
-            Boolean : True if graphs are isomorphic, False otherwise
-            """
-            mappingList = []
-            # Check local properties
-            d1=list(G1.degree().values())
-            d1.sort()
-            d2=list(G2.degree().values())
-            d2.sort()
-            if not returnList:
-                if d1 != d2: return False
-            else:
-                if d1 != d2: return mappingList
-            
-            isomorphic = True
-            permutations = list(itertools.permutations(G1.nodes()))
-            G2Nodes = G2.nodes()
-            while len(permutations) > 0:
-                permute = random.choice(permutations)
-                isomorphic = True
-                # Check nodes
-                for index in range(0,len(permute)):
-                    if G1.node[permute[index]] != G2.node[G2Nodes[index]]:
-                        isomorphic = False
-                    if not isomorphic: break
-                    
-                if isomorphic:
-                    # Check edges
-                    for index in range(0,len(permute)):
-                        # If no edge exists for this index in both graphs skip this index
-                        if permute[index] not in G1.edge and G2Nodes[index] not in G2.edge:
-                            continue
-                        
-                        # Check for the failure case
-                        if (permute[index] in G1.edge and G2Nodes[index] not in G2.edge) or \
-                           (permute[index] not in G1.edge and G2Nodes[index] in G2.edge):
-                            isomorphic = False
-                            break
-                        # The edge key exists in both dictionaries, now search all edges for this key
-                        else: 
-                            # Check one direction
-                            for node in G1.edge[permute[index]]:
-                                edgeIndex = permute.index(node)
-                                if G2Nodes[edgeIndex] not in G2.edge[G2Nodes[index]] or \
-                                   G1.edge[permute[index]][node] != G2.edge[G2Nodes[index]][G2Nodes[edgeIndex]]:
-                                    isomorphic = False
-                                    break
-                                
-                            # Check other direction
-                            for node in G2.edge[G2Nodes[index]]:
-                                edgeIndex = G2Nodes.index(node)
-                                if permute[edgeIndex] not in G1.edge[permute[index]] or \
-                                   G1.edge[permute[index]][permute[edgeIndex]] != G2.edge[G2Nodes[index]][node]:
-                                    isomorphic = False
-                                    break
-                                                                                  
-                            # Break out of the index for loop 
-                            if not isomorphic: break
-                                                  
-                if isomorphic:
-                    mappingList = permute
-                    break
-                
-                permutations.remove(permute)
-            
-            if not returnList:
-                if not isomorphic: return False
-                else: return True
-            else:
-                return mappingList   
-            
+    def isIsomorphic(self, G1, G2, returnList=False):
+        if G1.is_directed() != G2.is_directed():
+            return [] if returnList else False
+        matcher = self._matcher(G2, G1)
+        if not returnList:
+            return matcher.is_isomorphic()
+        mapping = next(matcher.isomorphisms_iter(), None)
+        return [] if mapping is None else tuple(mapping[v] for v in G2)
+
+    isIsomorphicFast = isIsomorphic
+
 if __name__ == "__main__":
-    import graphMLRead
-    import Rewriting
+    from . import graphMLRead
+    from . import Rewriting
     util = utility()
     rewrite = Rewriting.Rewriting()
     #Graph = graphMLRead.read_graphml("generatedOutputMeanNetwork.graphML")
@@ -448,7 +274,7 @@ if __name__ == "__main__":
     #print util.getSubgraphFrequency(Graph, subgraph)
     Graph = nx.read_graphml("isoFailureGraph_1_of_2.graphML")
     subgraph = nx.read_graphml("isoFailureGraph_2_of_2.graphML")
-    print util.getSubgraphFrequency(Graph, subgraph)    
+    print(util.getSubgraphFrequency(Graph, subgraph))
     '''nonIsoFound = False
     count = 0
     for inputGraph in Graph:
@@ -460,7 +286,7 @@ if __name__ == "__main__":
                 nonIsoFound = True
                 print "Empty Morphs"
                 nx.write_graphml(inputGraph, "emptyIsomorphicInputGraph.graphML")
-                nx.write_graphml(subgraphs, "emptyNonisomorhicUES.graphML")             
+                nx.write_graphml(subgraphs, "emptyNonisomorhicUES.graphML")
             isoGraphList = []
             for iso in isomorphs:
                 isoGraphList.append(inputGraph.subgraph(iso.values()))

@@ -19,16 +19,16 @@ __all__ = ['openGraphMLNetwork','runGNA','addGraphToReproducedInput', 'addUserEx
 
 import networkx as nx
 import copy
-import graphMLRead
-import NetworkFrames
-import Extraction
-import Rewriting
-import Simulation
-import Models
+from . import graphMLRead
+from . import NetworkFrames
+from . import Extraction
+from . import Rewriting
+from . import Simulation
+from . import Models
 import csv
-import CollectData
-import Utility
-import MotifExtraction
+from . import CollectData
+from . import Utility
+from . import MotifExtraction
 
 class gna:
     def __init__(self, motif=False):
@@ -40,11 +40,11 @@ class gna:
         self.utility = Utility.utility()
         self.simulation = Simulation.Simulation(self.motifExtraction, self.rewriting, self.utility, self.networkFrames)
         self.simulationIterations = 1
-        
-    
+
+
     def addDefaultModels(self):
         """Adds the default Model objects to the list of models to try during Extraction
-        
+
         Parameters
         ----------
         void
@@ -52,9 +52,9 @@ class gna:
         Returns
         -------
         void
-        """         
+        """
         self.models.addDefaultModelsToList()
-        
+
     def addModel(self, model):
         """Adds a Model object to the list of model objects to try during Extraction
 
@@ -66,9 +66,9 @@ class gna:
         Returns
         -------
         void
-        """        
+        """
         self.models.addModel(model)
-         
+
     def addUserExtractions(self, userExtractionClass):
         """Adds user Model objects to the list of model objects to try during Extraction
 
@@ -83,10 +83,10 @@ class gna:
         """
         userObject = userExtractionClass()
         super(type(userObject),userObject).buildModels()
-        
+
         for model in super(type(userObject),userObject).getModels():
             self.addModel(model)
-         
+
     def openGraphMLNetwork(self, path):
         """Reads a graphML file and stores the data in a list of networkx graph objects.
 
@@ -99,14 +99,14 @@ class gna:
         -------
         void
         """
-        print "Reading file...",
+        print("Reading file...", end=' ')
         self.networkFrames.readGraphML(path)
         #self.networkFrames.setInputNetwork([self.networkFrames.inputFrames[index] for index in range(9)])
         self.networkFrames.setInputNetwork(self.networkFrames.inputFrames)
-        print "Done"
-        print "Analyzing dynamics...",
+        print("Done")
+        print("Analyzing dynamics...", end=' ')
         self.networkFrames.compressNetworkFrames()
-        print "Done."
+        print("Done.")
         self.extraction.setNetworkFrames(self.networkFrames)
         self.motifExtraction.setNetworkFrames(self.networkFrames)
 
@@ -120,7 +120,7 @@ class gna:
         -------
         void
         """
-        
+
         self.extraction.setModels(self.models.getModelList())
         self.extraction.generateExtractionSubgraphs()
         self.extraction.identifyExtractionDynamics()
@@ -137,7 +137,7 @@ class gna:
         """
         self.rewriting.setNetworkFrames(self.networkFrames)
         self.rewriting.initializeRewritingData()
-    
+
     def readExistingData(self, originalPath, generatedPath):
         """Reads existing input and generated data and produces graphical analysis of the two adaptive networks.
         Parameters
@@ -147,34 +147,34 @@ class gna:
         Returns
         -------
         None
-        """        
+        """
         original = NetworkFrames.NetworkFrames()
         generated = NetworkFrames.NetworkFrames()
-        
-        print "Reading original data..."
+
+        print("Reading original data...")
         original.readGraphML(originalPath)
-        print "Done."
-        print "Compressing Network Frames in original data..."
+        print("Done.")
+        print("Compressing Network Frames in original data...")
         original.compressNetworkFrames()
-        print "Done."
-        print "Reading generated data..."
+        print("Done.")
+        print("Reading generated data...")
         generated.readGraphML(generatedPath)
-        print "Done."
-        print "Compressing Network Frames in generated data..."
+        print("Done.")
+        print("Compressing Network Frames in generated data...")
         generated.compressNetworkFrames()
-        print "Done."
-        
-        print "Displaying Nodes vs. Edge data..."
+        print("Done.")
+
+        print("Displaying Nodes vs. Edge data...")
         collectInputData= CollectData.CollectData(original.getInputNetworks(), generated.getInputNetworks())
         collectInputData.nodesVSedges()
-        print "Done."
-        
-        print "Displaying Dynamics Information..."
+        print("Done.")
+
+        print("Displaying Dynamics Information...")
         collectCompressedData = CollectData.CollectData(original._getCompressedNetworks(), generated._getCompressedNetworks())
         collectCompressedData.dynamicsInfo()
-        print "Done."
-        
-        
+        print("Done.")
+
+
     def runGNA(self, iterations, motifSize, motif=False, sampleSize=None):
         """Main GNA function that runs the Automaton
         Parameters
@@ -186,43 +186,43 @@ class gna:
         None
         """
         self.simulation.setIterations(iterations)
-        
-        #self.simulation.runMotifSimulation(motifSize) if motif else self.simulation.runSimulation()
-        self.simulation.runIterativeMotifSimulation(motifSize, sampleSize) if motif else self.simulation.runSimulation()   
 
-import cProfile, pstats, StringIO, time
+        #self.simulation.runMotifSimulation(motifSize) if motif else self.simulation.runSimulation()
+        self.simulation.runIterativeMotifSimulation(motifSize, sampleSize) if motif else self.simulation.runSimulation()
+
+import cProfile, pstats, io, time
 if __name__ == "__main__":
     myGna = gna(True)
-    query = raw_input("Do you want to process a new file? (Y/N) ")
+    query = input("Do you want to process a new file? (Y/N) ")
     if query.strip() == "Y" or query.strip() == "y":
-        path = raw_input("Enter file name: ")
-        motifSize = int(raw_input("Enter motif size: "))
-        iterations = input("Enter number of simulation iterations: ")
-        sampleSize = int(raw_input("Enter sample size: "))
+        path = input("Enter file name: ")
+        motifSize = int(input("Enter motif size: "))
+        iterations = int(input("Enter number of simulation iterations: "))
+        sampleSize = int(input("Enter sample size: "))
         if iterations <= 0:
             iterations = 1
-            
-        myGna.openGraphMLNetwork(path)   
+
+        myGna.openGraphMLNetwork(path)
         start = time.time()
         #myGna.motifExtraction.sampleNetwork(motifSize, sampleSize)
         elapsed = time.time() - start
-        print elapsed
+        print(elapsed)
         #myGna.addDefaultModels()
         #myGna.findExtractionMechanism()
         #myGna.initializeRewritingData()
         myGna.runGNA(iterations, motifSize, True, sampleSize)
     else:
-        path = raw_input("Enter original data file: ")
-        pathTwo = raw_input("Enter generated data file: ")
+        path = input("Enter original data file: ")
+        pathTwo = input("Enter generated data file: ")
         myGna.readExistingData(path, pathTwo)
-        
- 
+
+
         ##Profile code:
                #pr = cProfile.Profile()
-               #pr.enable()        
+               #pr.enable()
                #pr.disable()
                #s = StringIO.StringIO()
                #sortby = 'cumulative'
                #ps = pstats.Stats(pr, stream=s).sort_stats(sortby)
                #ps.print_stats()
-               #print s.getvalue()                
+               #print s.getvalue()

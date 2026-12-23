@@ -16,12 +16,12 @@ __all__ = ['addModel','getModelList','addDefaultModelsToList']
 #    All rights reserved.
 #    BSD license.
 
-import Model
+from . import Model
 
 class Models(object):
     def __init__(self):
         self.modelList = []
-        
+
     def addModel(self, model):
         """Mutator that adds a model to the model list
 
@@ -35,7 +35,7 @@ class Models(object):
         void
         """
         self.modelList.append(model)
-    
+
     def getModelList(self):
         """Accessor that returns the model list
 
@@ -49,7 +49,7 @@ class Models(object):
            List of model instances to be used for Extraction
         """
         return self.modelList
-    
+
     def addDefaultModelsToList(self):
         """Function that adds a default set of model classes to the model list
 
@@ -62,89 +62,89 @@ class Models(object):
         Void
         """
         def state(G, nodeID, state):
-            
+
             stateVal = 0.001
-            if state in G.node[nodeID]:
+            if state in G.nodes[nodeID]:
                 if nodeID in G.nodes():
-                    if state in G.node[nodeID]:
-                        stateVal = 0.001 if G.node[nodeID][state] == 0 else G.node[nodeID][state]
-                else: raise KeyError, "The nodeID: #%d does not exist in the graph." %nodeID
-            else: raise KeyError, "State information does not exist for this graph."
-            
+                    if state in G.nodes[nodeID]:
+                        stateVal = 0.001 if G.nodes[nodeID][state] == 0 else G.nodes[nodeID][state]
+                else: raise KeyError("The nodeID: #%d does not exist in the graph." %nodeID)
+            else: raise KeyError("State information does not exist for this graph.")
+
             return stateVal
-        
+
         def ImprovedState(G, subgraph, state):
-            states = [G.node[node][state] for node in G.nodes()]
+            states = [G.nodes[node][state] for node in G.nodes()]
             uniqueStates = set(states)
             uniqueStateOccuranceMap = {}
             for states in uniqueStates:
-                uniqueStateOccuranceMap[states] = len([node for node in G.nodes() if G.node[node][state] == states])
-                
-            stateCheck = [(state in G.node[x]) for x in subgraph.nodes()]
+                uniqueStateOccuranceMap[states] = len([node for node in G.nodes() if G.nodes[node][state] == states])
+
+            stateCheck = [(state in G.nodes[x]) for x in subgraph.nodes()]
             if False in stateCheck:
-                raise KeyError, "State information does not exist for this graph."
+                raise KeyError("State information does not exist for this graph.")
             else:
                 retVal = 0.
                 for node in subgraph.nodes():
-                    currentState = G.node[node][state]
+                    currentState = G.nodes[node][state]
                     retVal += (1.0/uniqueStateOccuranceMap[currentState] ) * ( 1.0/len(uniqueStates))
-                    
+
                 return retVal
-                
-        
+
+
         def degree(G, subgraph, state):
             degreeVal = 0.
             nodeTest = [node in G.nodes() for node in subgraph.nodes()]
             if False in nodeTest:
-                raise KeyError, "The nodeID: #%d does not exist in the graph." %subgraph.nodes()[nodeTest.index(False)]  
-            else: 
+                raise KeyError("The nodeID: #%d does not exist in the graph." %list(subgraph)[nodeTest.index(False)])
+            else:
                 for nodes in subgraph:
                     degreeVal += G.degree(nodes)
-                
+
             degreeVal = 0.001 if degreeVal == 0 else degreeVal
-            
+
             return degreeVal
-        
+
         def stateDegree(G, nodeID, state):
             stateDegreeVal = 0.
             if nodeID in G.nodes():
-                if state in G.node[nodeID]:
-                    stateVal = 0.001 if G.node[nodeID][state] == 0 else G.node[nodeID][state]
+                if state in G.nodes[nodeID]:
+                    stateVal = 0.001 if G.nodes[nodeID][state] == 0 else G.nodes[nodeID][state]
                     degreeVal = 0.001 if G.degree(nodeID) == 0 else G.degree(nodeID)
                     stateDegreeVal = degreeVal * stateVal
-                else: raise KeyError, "State information does not exist for this graph."
-                
-            else: raise KeyError, "The nodeID: #%d does not exist in the graph." %nodeID
+                else: raise KeyError("State information does not exist for this graph.")
+
+            else: raise KeyError("The nodeID: #%d does not exist in the graph." %nodeID)
             stateDegreeVal = 0.001 if stateDegreeVal == 0 else stateDegreeVal
-            
+
             return stateDegreeVal
-        
+
         def degreeState(G, subgraph, state):
             nodeTest = [node in G.nodes() for node in subgraph.nodes()]
             if False in nodeTest:
-                raise KeyError, "The nodeID: #%d does not exist in the graph." %subgraph.nodes()[nodeTest.index(False)]  
+                raise KeyError("The nodeID: #%d does not exist in the graph." %list(subgraph)[nodeTest.index(False)])
             else:
-                stateCheck = [(state in G.node[x]) for x in subgraph.nodes()]
+                stateCheck = [(state in G.nodes[x]) for x in subgraph.nodes()]
                 if False in stateCheck:
-                    raise KeyError, "State information does not exist for this graph."
+                    raise KeyError("State information does not exist for this graph.")
                 else:
                     retVal = 0.
-                    states = [G.node[node][state] for node in G.nodes()]
+                    states = [G.nodes[node][state] for node in G.nodes()]
                     uniqueStates = set(states)
                     degreeTotalForStateMap = {}
                     for states in uniqueStates:
-                        degreeTotalForStateMap[states] = sum([G.degree(node)+1 for node in G.nodes() if G.node[node][state] == states])
-                        
+                        degreeTotalForStateMap[states] = sum([G.degree(node)+1 for node in G.nodes() if G.nodes[node][state] == states])
+
                     for node in subgraph:
-                        currentState = G.node[node][state]
+                        currentState = G.nodes[node][state]
                         retVal += ((G.degree(node)+1.0)/degreeTotalForStateMap[currentState] ) * ( 1.0/len(uniqueStates))
                     return retVal
-                
-                              
-        
+
+
+
         def baseCase(G, nodeID, state):
             return 1
-        
+
         degreeModel = Model.Model(degree, 'degree')
         stateModel = Model.Model(ImprovedState, 'state')
         degreeStateModel = Model.Model(degreeState, 'degreeState')

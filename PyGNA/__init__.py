@@ -1,3 +1,3 @@
-import gna
-import NetworkFrames
-import UserExtractions
+from . import gna
+from . import NetworkFrames
+from . import UserExtractions
